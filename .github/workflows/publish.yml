@@ -1,0 +1,49 @@
+name: Publish Better Subtitle Sync
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+concurrency: publish-better-subtitle-sync
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build catalog packages
+        id: build
+        shell: pwsh
+        run: ./build.ps1 -Repository $env:GITHUB_REPOSITORY
+      - name: Publish release and repository URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+          CATALOG: ${{ steps.build.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$TAG" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match the project version $TAG" >&2
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Add this repository in **Dashboard → Plugins → Catalog → Settings**.
+
+          \`$CATALOG\`
+
+          Install **Better Subtitle Sync**, restart Jellyfin and refresh the web player.
+          The catalog selects the appropriate package for Jellyfin 10.11 or 12.
+          EOF
+          gh release create "$TAG" dist/catalog/* --target "$GITHUB_SHA" --latest \
+            --title "Better Subtitle Sync $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"

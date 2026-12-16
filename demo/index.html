@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Better Subtitle Sync demo</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #07090c; color: white; font: 16px "Segoe UI", sans-serif; }
+    main { position: fixed; inset: 0; }
+    video { width: 100%; height: 100%; object-fit: cover; object-position: 14% center; transform: scaleX(-1); }
+    video::cue { color: transparent; background: transparent; text-shadow: none; }
+    #caption { position: absolute; bottom: 18%; width: 100%; padding: 0 5%; text-align: center;
+      font-size: clamp(20px, 2.2vw, 36px); font-weight: 600; text-shadow: 0 2px 6px black, 0 1px 3px black; }
+    .videoOsdBottom { position: absolute; inset: auto 0 0; padding: 65px 3.5vw 3vh;
+      background: linear-gradient(transparent, #000a); }
+    .controls { display: flex; gap: 12px; align-items: center; }
+    button { display: grid; place-items: center; cursor: pointer; color: white; font: inherit;
+      border: none; background: transparent; width: 44px; height: 44px; border-radius: 50%; }
+    button:hover { background: #fff3; }
+    svg { width: 24px; height: 24px; fill: currentColor; }
+    #bss-subtitle-sync svg { fill: none; }
+    #bss-subtitle-sync, .btnSubtitles[aria-pressed=true] { color: #70efd0; }
+    time { font-size: 14px; font-variant-numeric: tabular-nums; margin-right: auto; }
+    input { appearance: none; height: 4px; background: linear-gradient(to right,#70efd0 var(--at),#ffffff59 var(--at));
+      border-radius: 50px; display: block; width: 100%; margin: 0 0 14px; cursor: pointer; }
+    input::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; border-radius: 50%; background: #70efd0; }
+    body:has(#bss-picker) #caption { visibility: hidden; }
+    @media (max-width: 660px) {
+      .controls { gap: 1px; }
+      .skip { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <main id="videoOsdPage">
+    <video class="htmlvideoplayer" playsinline muted preload="auto">
+      <source src="crossing.mp4" type='video/mp4; codecs="avc1.640028"'>
+      <source src="crossing.webm" type="video/webm">
+    </video>
+    <div id="caption"></div>
+    <div class="videoOsdBottom">
+      <input type="range" min="0" max="128" step="0.05" value="52" aria-label="Playback position">
+      <div class="controls">
+        <button id="play" title="Play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M6 3v18l15-9z"/></svg></button>
+        <button class="skip" title="Back 10 seconds" aria-label="Back 10 seconds" data-skip="-10"><svg viewBox="0 0 24 24"><path d="M11 5v14l-10-7zm11 0v14l-10-7z"/></svg></button>
+        <button class="skip" title="Forward 10 seconds" aria-label="Forward 10 seconds" data-skip="10"><svg viewBox="0 0 24 24"><path d="M2 5v14l10-7zm11 0v14l10-7z"/></svg></button>
+        <time></time>
+        <button class="btnSubtitles" title="Toggle subtitles" aria-label="Toggle subtitles" aria-pressed="true"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 4h18q2 0 2 2v12q0 2-2 2H3q-2 0-2-2V6q0-2 2-2zm8 7V8H5v8h6v-3H9v1H7v-4h2v1zm8 0V8h-6v8h6v-3h-2v1h-2v-4h2v1z"/></svg></button>
+        <button id="fullscreen" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path fill="none" d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
+      </div>
+    </div>
+  </main>
+  <script src="../better-subtitle-sync.user.js"></script>
+  <script>
+    const video = document.querySelector('video');
+    const seek = document.querySelector('input');
+    const play = document.querySelector('#play');
+    const cc = document.querySelector('.btnSubtitles');
+    const track = video.addTextTrack('subtitles', 'English', 'en');
+    track.mode = 'showing';
+    const dialogue = [
+      'There used to be a road here.', 'Before the flood?', 'Before we were born.',
+      'My father drew this map.', 'See that mark on the ridge?', 'That’s where we’re going.',
+      'The bridge is gone.', 'We can cross upstream.', 'How far is it?',
+      'Another mile, maybe two.', 'We’re running out of light.', 'Wait a minute.',
+      'Do you see that?', 'There’s a light in the valley.', 'I thought we were alone.',
+      'Someone must still be there.', 'Come on. We should keep moving.', 'Stay close.',
+      'Watch your step.', 'The rocks are loose.', 'I’ve got you.',
+      'There it is again.', 'Three flashes this time.', 'It’s a signal.',
+      'Can you reach the radio?', 'Let me try.', 'This is North Ridge.',
+      'Can anyone hear me?', 'We hear you, North Ridge.', 'Follow the river.',
+      'We’ll meet you at the crossing.', 'We’re on our way.'
+    ];
+    dialogue.forEach((text, i) => track.addCue(new VTTCue(i * 4 + .25, i * 4 + 3.9, text)));
+    function update() {
+      seek.value = video.currentTime;
+      seek.style.setProperty('--at', 100 * video.currentTime / 128 + '%');
+      const seconds = Math.floor(video.currentTime);
+      document.querySelector('time').textContent = Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2, '0') + ' / 2:08';
+      document.querySelector('#caption').textContent = track.activeCues?.[0]?.text || '';
+      play.title = video.paused ? 'Play' : 'Pause';
+      play.setAttribute('aria-label', play.title);
+      play.querySelector('path').setAttribute('d', video.paused ? 'M6 3v18l15-9z' : 'M5 4h5v16H5zm9 0h5v16h-5z');
+    }
+    track.oncuechange = update;
+    video.ontimeupdate = video.onplay = video.onpause = update;
+    video.onclick = play.onclick = () => video.paused ? video.play() : video.pause();
+    seek.oninput = () => video.currentTime = Number(seek.value);
+    for (const button of document.querySelectorAll('.skip')) {
+      button.onclick = () => video.currentTime += Number(button.dataset.skip);
+    }
+    cc.onclick = () => {
+      track.mode = track.mode === 'showing' ? 'disabled' : 'showing';
+      cc.setAttribute('aria-pressed', String(track.mode === 'showing'));
+      update();
+    };
+    document.querySelector('#fullscreen').onclick = () => document.fullscreenElement
+      ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    function startPreview(retry = true) {
+      video.addEventListener('seeked', () => {
+        // Some WebKit builds report the first frame on the initial seek.
+        if (retry && video.currentTime < 1) {
+          requestAnimationFrame(() => startPreview(false));
+          return;
+        }
+        update();
+        document.getElementById('bss-subtitle-sync').click();
+      }, { once: true });
+      video.currentTime = 53.5;
+    }
+    if (video.readyState >= 1) startPreview();
+    else video.addEventListener('loadedmetadata', () => startPreview(), { once: true });
+  </script>
+</body>
+</html>
